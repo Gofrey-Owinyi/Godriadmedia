@@ -1,0 +1,79 @@
+GODRIADMEDIA V2045 — SOURCE AUDIT / V2046 IMPLEMENTATION GATE
+Date: 30 November 2026
+Audited source: GodriadMedia-v2045-data-optimized.html
+Source size: 501,099 bytes
+
+IMPORTANT
+This is a static source audit. It does not claim live-browser, production-security, or load-test verification.
+
+1. SOURCE INVENTORY
+- localStorage references: 0
+- sessionStorage references: 0
+- IndexedDB references: 0
+- service-worker references: 8
+- Firestore references: 35
+- Chat-related references: 288
+- Build markers: v2044-auth-session-payment-test-repair and v2045-mobile-data-optimized
+
+2. CONFIRMED SOURCE-LEVEL FINDINGS
+A. Browser persistence is still deeply embedded.
+- The app reads and writes localStorage for account records, the current user, posts, chats, groups, notifications, unread counts, follows, blocks, stories, settings, payment-related display state and other data.
+- Firebase token handling stores token material through gmFirebaseTokenStore; inspect its exact backing store before release.
+- sessionStorage is used for Firebase ID tokens in at least some authentication paths.
+- IndexedDB is explicitly used for media blobs under database name godriad_media_v2029.
+- The app registers a service worker.
+Conclusion: the requested “no persistent user/app data in phone browser storage” requirement is NOT implemented in this source.
+
+B. Media storage is not yet server-only.
+- The source explicitly describes IndexedDB as the local media-blob store.
+- A comment says Firebase Storage may replace it later.
+- Therefore, disabling IndexedDB immediately would break media paths unless all media has first been moved to verified Cloudinary/server URLs and all read paths migrated.
+
+C. Messaging is not yet proven production-safe.
+- The source has Firestore message save/load functions.
+- The message loader fetches a broad messages collection and filters conversations in client code.
+- Client-side filtering is not an access-control boundary. Firestore rules must enforce sender/recipient access before data is returned.
+- The source also contains MQTT connectivity to a public HiveMQ broker. Public broker use requires topic ACL/authentication and message privacy review; do not send private messages or personal data over unauthenticated public topics.
+
+D. The current chat UI is not yet the requested complete WhatsApp-style structure.
+- The existing messenger composer contains “Photo sending is coming soon” and “Voice message is coming soon” placeholders.
+- This means the chat interface may work for text while photo/voice attachment actions remain incomplete.
+- The new chat-list layout must be integrated without discarding existing conversation history.
+
+E. Payment and account state must remain server-authoritative.
+- Existing client-side local state includes VIP/ad/boost display and entitlement-related functions.
+- Client-side state must never be the authority for paid entitlements.
+- Keep payment processing in test mode until backend verification and server-side entitlement activation are audited.
+
+3. SAFE IMPLEMENTATION ORDER — DO NOT SKIP
+1. Export/migrate every persistent local record to authenticated server-side storage:
+   users/profile metadata, posts, stories, reels, chats, groups, follows, blocks, notifications, read receipts, settings and media references.
+2. Confirm Firestore rules enforce per-user and per-conversation access. Replace broad collection reads with server-authorised, paginated queries.
+3. Move media blobs out of IndexedDB into authenticated Cloudinary uploads; ensure stored records contain stable remote URLs/asset IDs.
+4. Move notification preferences and non-sensitive settings to server-side user settings, or deliberately keep them ephemeral if the user accepts resetting them each session.
+5. Configure Firebase authentication for in-memory/session-only persistence; remove persistent refresh-token storage from browser storage. Validate sign-in, token refresh and sign-out.
+6. Remove service-worker caching of private API responses and user media. Retain only explicitly approved public static assets if compatible with the strict storage requirement.
+7. Add Cache-Control: no-store to private API responses and verify CDN rules do not cache private content.
+8. Only after migration succeeds, block persistent localStorage/sessionStorage/IndexedDB use and clear legacy app caches/storage on upgrade.
+9. Test on Android: register, login, refresh, close/reopen, posts, chat history, media, notifications, account switching, logout, account deletion.
+10. Inspect browser storage after each test to confirm private app data is not persisted.
+
+4. IMMEDIATE BLOCKERS FOR A SAFE FULL IMPLEMENTATION
+- The latest Render backend source is not included with this HTML audit. Backend endpoints and rules cannot be safely rewritten or verified from frontend source alone.
+- Firestore security rules and Cloudinary account configuration are not included in this source file.
+- The source currently depends on local browser persistence for many UI flows. Simply replacing localStorage with an in-memory shim would make data disappear on reload and could break login, chat, stories, posts, settings and account switching.
+- Disabling IndexedDB before media migration would break the existing local media store.
+- A new WhatsApp-style chat list can be drawn in HTML, but its full functionality requires secure server queries, pagination, read receipts and attachment endpoints.
+
+5. CURRENT USER-REPORTED LIVE TESTS
+The user reports that app opening, registration/login, posts/profiles, image uploads, chats and notifications are currently working. This is recorded as user-reported functional testing, not independent verification.
+
+6. RELEASE DECISION
+Do NOT deploy a “no browser storage” build by simply deleting storage calls. First migrate the data and media paths to secure server-side storage, then remove browser persistence. This avoids silently losing the user's existing data and breaking currently working features.
+
+7. REQUIRED NEXT SOURCE MATERIAL FOR FULL SERVER-SIDE IMPLEMENTATION
+- Latest Render backend index.js source.
+- Current Firestore security rules.
+- Current Cloudinary signing/upload endpoint implementation.
+- Current service-worker source (sw.js), if deployed separately.
+- Current Vercel index.html is already available as the audited V2045 source.
