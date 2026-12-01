@@ -1,28 +1,47 @@
-/* GodriadMedia service worker - v1. Makes the app installable + loads faster offline. Does NOT delete anything. */
-var CACHE = 'godriadmedia-v1';
-var CORE = ['./', './index.html', './manifest.json'];
-self.addEventListener('install', function(e) {
-  e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(CORE); }).catch(function() {}));
+/* GodriadMedia service worker v2 - STRICT MODE
+   - Does NOT cache anything (no Cache API, no stored responses).
+   - Deletes every cache left behind by the old v1 worker.
+   - Keeps: notifications, notification tap, app-badge messages. */
+
+self.addEventListener('install', function () {
   self.skipWaiting();
 });
-self.addEventListener('activate', function(e) {
-  e.waitUntil(caches.keys().then(function(keys) {
-    return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); }));
-  }));
-  self.clients.claim();
+
+self.addEventListener('activate', function (e) {
+  e.waitUntil(
+    caches.keys()
+      .then(function (keys) {
+        return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+      })
+      .then(function () { return self.clients.claim(); })
+  );
 });
-self.addEventListener('fetch', function(e) {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.match(e.request).then(function(hit) {
-      var go = fetch(e.request).then(function(res) {
-        if (res && res.status === 200 && e.request.url.indexOf('http') === 0) {
-          var copy = res.clone();
-          caches.open(CACHE).then(function(c) { c.put(e.request, copy); }).catch(function() {});
-        }
-        return res;
-      }).catch(function() { return hit; });
-      return hit || go;
+
+/* No fetch handler on purpose: every request goes straight to the network
+   and the browser's normal HTTP rules (your Cache-Control headers) apply. */
+
+self.addEventListener('message', function (e) {
+  var d = e.data || {};
+  if (d.type === 'GM_SET_BADGE') {
+    try {
+      if (d.count > 0 && self.navigator && self.navigator.setAppBadge) {
+        self.navigator.setAppBadge(d.count);
+      } else if (self.navigator && self.navigator.clearAppBadge) {
+        self.navigator.clearAppBadge();
+      }
+    } catch (err) {}
+  }
+});
+
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var url = (e.notification.data && e.notification.data.url) || './index.html';
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        if ('focus' in list[i]) return list[i].focus();
+      }
+      return self.clients.openWindow(url);
     })
   );
 });
