@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050b1f"><title>GodriadMedia</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 80% at 50% 0%,#0d2a6b 0%,#050b1f 60%);color:#e8eefc;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px}
+.w{width:100%;max-width:420px;text-align:center}
+.logo{width:96px;height:96px;margin:0 auto 18px;border-radius:24px;background:linear-gradient(150deg,#0a1c5c,#1f6fff 55%,#34d0ff);display:flex;align-items:center;justify-content:center;font:800 56px/1 Poppins,system-ui,sans-serif;color:#fff;box-shadow:0 10px 30px rgba(31,111,255,.4)}
+h1{font-size:24px;margin:0 0 8px}p{color:#aebbe0;margin:0 0 20px}
+button{display:block;width:100%;padding:14px;margin:10px 0 0;border-radius:12px;border:0;font-size:17px;font-weight:700;background:#2f8cff;color:#fff}
+button.sec{background:transparent;border:1px solid rgba(160,190,255,.4);color:#e8eefc}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(160,190,255,.2);border-radius:14px;padding:14px;margin:14px 0;text-align:left}
+.big{font-size:40px;font-weight:800;text-align:center;letter-spacing:1px}
+.lock{display:flex;align-items:center;gap:10px;opacity:.7}
+[hidden]{display:none!important}
+</style></head><body><div class="w">
+<div id="s1">
+  <div class="logo">G</div>
+  <h1>You're out of data</h1>
+  <p>GodriadMedia can't reach the internet right now. You can continue in free mode for 40 minutes of use, or close the app.</p>
+  <button id="go">Continue</button><button class="sec" id="close">Close</button>
+</div>
+<div id="s2" hidden>
+  <div class="logo">G</div>
+  <h1>Free mode</h1>
+  <div class="card"><div class="mu" style="color:#aebbe0">Time left</div><div class="big" id="left">40:00</div>
+  <div style="color:#aebbe0;font-size:14px;text-align:center">Counts only while the app is open on your screen.</div></div>
+  <div class="card"><div class="lock">🔒 <span>Reels need data and are locked in free mode.</span></div></div>
+  <p>Posts, chats and calls need internet. Free mode keeps the app open and reconnects by itself the moment data is back.</p>
+  <button id="retry">Check connection</button><button class="sec" id="close2">Close</button>
+</div>
+<div id="s3" hidden>
+  <div class="logo">G</div>
+  <h1>Free mode is over</h1>
+  <p>Turn on mobile data or Wi-Fi to keep using GodriadMedia.</p>
+  <button id="retry2">Check connection</button><button class="sec" id="close3">Close</button>
+</div>
+<div id="bye" hidden><h1>You can close the app now</h1><p>Swipe it away from your recent apps.</p></div>
+</div>
+<script>
+(function () {
+  var LIMIT = 40 * 60, used = 0, running = false, el = function (i) { return document.getElementById(i); };
+  function show(id) { ['s1', 's2', 's3', 'bye'].forEach(function (x) { el(x).hidden = x !== id; }); }
+  function fmt(s) { s = Math.max(0, s); var m = Math.floor(s / 60), r = s % 60; return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; }
+  function goOnline() { location.replace('/'); }
+  function check() { fetch('/manifest.json?ping=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (r.ok) goOnline(); }).catch(function () { }); }
+  function close() { try { window.close(); } catch (e) { } setTimeout(function () { show('bye'); }, 250); }
+  // time is counted only while this screen is actually visible (app fully open), one second at a time
+  setInterval(function () {
+    if (!running || document.visibilityState !== 'visible') return;
+    used++; el('left').textContent = fmt(LIMIT - used);
+    if (used >= LIMIT) { running = false; show('s3'); }
+  }, 1000);
+  el('go').onclick = function () { running = true; show('s2'); };
+  el('retry').onclick = el('retry2').onclick = check;
+  el('close').onclick = el('close2').onclick = el('close3').onclick = close;
+  window.addEventListener('online', check);
+  setInterval(check, 8000);
+  window.__fm = { add: function (n) { used += n; } }; // used by tests only
+})();
+</script></body></html>
